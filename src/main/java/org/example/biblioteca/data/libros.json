@@ -1,0 +1,211 @@
+[
+  {
+    "isbn": "978-84-376-0494-7",
+    "titulo": "Cien años de soledad",
+    "autor": {
+      "nombre": "Gabriel García Márquez",
+      "nacionalidad": "Colombia",
+      "anioNacimiento": 1927
+    },
+    "generos": [
+      "Novela",
+      "Realismo mágico"
+    ],
+    "anioPublicacion": 1967,
+    "paginas": 471,
+    "precio": 21.9,
+    "disponible": true,
+    "fechaAlta": "2023-03-15"
+  },
+  {
+    "isbn": "978-84-204-8355-6",
+    "titulo": "El amor en los tiempos del cólera",
+    "autor": {
+      "nombre": "Gabriel García Márquez",
+      "nacionalidad": "Colombia",
+      "anioNacimiento": 1927
+    },
+    "generos": [
+      "Novela",
+      "Romance"
+    ],
+    "anioPublicacion": 1985,
+    "paginas": 464,
+    "precio": 19.5,
+    "disponible": false,
+    "fechaAlta": "2023-03-15"
+  },
+  {
+    "isbn": "978-84-663-3217-0",
+    "titulo": "Don Quijote de la Mancha",
+    "autor": {
+      "nombre": "Miguel de Cervantes",
+      "nacionalidad": "España",
+      "anioNacimiento": 1547
+    },
+    "generos": [
+      "Novela",
+      "Clásico"
+    ],
+    "anioPublicacion": 1605,
+    "paginas": 1376,
+    "precio": 32.0,
+    "disponible": true,
+    "fechaAlta": "2022-09-01"
+  },
+  {
+    "isbn": "978-84-376-0495-4",
+    "titulo": "La casa de los espíritus",
+    "autor": {
+      "nombre": "Isabel Allende",
+      "nacionalidad": "Chile",
+      "anioNacimiento": 1942
+    },
+    "generos": [
+      "Novela",
+      "Realismo mágico"
+    ],
+    "anioPublicacion": 1982,
+    "paginas": 433,
+    "precio": 18.75,
+    "disponible": true,
+    "fechaAlta": "2024-01-10"
+  },
+  {
+    "isbn": "978-84-663-4558-3",
+    "titulo": "Rayuela",
+    "autor": {
+      "nombre": "Julio Cortázar",
+      "nacionalidad": "Argentina",
+      "anioNacimiento": 1914
+    },
+    "generos": [
+      "Novela",
+      "Experimental"
+    ],
+    "anioPublicacion": 1963,
+    "paginas": 635,
+    "precio": 24.0,
+    "disponible": true,
+    "fechaAlta": "2023-06-20"
+  },
+  {
+    "isbn": "978-84-206-3350-9",
+    "titulo": "Ficciones",
+    "autor": {
+      "nombre": "Jorge Luis Borges",
+      "nacionalidad": "Argentina",
+      "anioNacimiento": 1899
+    },
+    "generos": [
+      "Cuentos",
+      "Fantasía"
+    ],
+    "anioPublicacion": 1944,
+    "paginas": 224,
+    "precio": 14.95,
+    "disponible": true,
+    "fechaAlta": "2022-11-05",
+    "edicion": "Edición conmemorativa"
+  },
+  {
+    "isbn": "978-84-206-3351-6",
+    "titulo": "El Aleph",
+    "autor": {
+      "nombre": "Jorge Luis Borges",
+      "nacionalidad": "Argentina",
+      "anioNacimiento": 1899
+    },
+    "generos": [
+      "Cuentos",
+      "Fantasía"
+    ],
+    "anioPublicacion": 1949,
+    "paginas": 200,
+    "precio": 13.5,
+    "disponible": false,
+    "fechaAlta": "2022-11-05"
+  },
+  {
+    "isbn": "978-84-322-3036-2",
+    "titulo": "La sombra del viento",
+    "autor": {
+      "nombre": "Carlos Ruiz Zafón",
+      "nacionalidad": "España",
+      "anioNacimiento": 1964
+    },
+    "generos": [
+      "Novela",
+      "Misterio"
+    ],
+    "anioPublicacion": 2001,
+    "paginas": 576,
+    "precio": 22.9,
+    "disponible": true,
+    "fechaAlta": "2024-02-14"
+  },
+  {
+    "isbn": "978-84-322-3037-9",
+    "titulo": "El juego del ángel",
+    "autor": {
+      "nombre": "Carlos Ruiz Zafón",
+      "nacionalidad": "España",
+      "anioNacimiento": 1964
+    },
+    "generos": [
+      "Novela",
+      "Misterio"
+    ],
+    "anioPublicacion": 2008,
+    "paginas": 672,
+    "precio": 23.5,
+    "disponible": true,
+    "fechaAlta": "2024-02-14"
+  },
+  {
+    "isbn": "978-84-376-0496-1",
+    "titulo": "Pedro Páramo",
+    "autor": {
+      "nombre": "Juan Rulfo",
+      "nacionalidad": "México",
+      "anioNacimiento": 1917
+    },
+    "generos": [
+      "Novela",
+      "Realismo mágico"
+    ],
+    "anioPublicacion": 1955,
+    "paginas": 160,
+    "precio": 12.0,
+    "disponible": true,
+    "fechaAlta": "2023-08-30"
+  },
+  {
+    "isbn": "978-84-9759-123-5",
+    "titulo": "Poemas de juventud",
+    "autor": {
+      "nombre": "Rosalía de Castro",
+      "nacionalidad": "España",
+      "anioNacimiento": 1837
+    },
+    "generos": [
+      "Poesía"
+    ],
+    "anioPublicacion": 1863,
+    "paginas": 120,
+    "precio": null,
+    "disponible": true,
+    "fechaAlta": "2024-05-02"
+  },
+  {
+    "isbn": "978-84-9759-124-2",
+    "titulo": "Libro sin autor conocido",
+    "autor": null,
+    "generos": [],
+    "anioPublicacion": 1500,
+    "paginas": 80,
+    "precio": 9.99,
+    "disponible": false,
+    "fechaAlta": "2024-06-18"
+  }
+]
