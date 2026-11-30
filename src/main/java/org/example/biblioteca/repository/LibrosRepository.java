@@ -5,7 +5,10 @@ import org.example.biblioteca.model.Autor;
 import org.example.biblioteca.model.Libros;
 
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 public class LibrosRepository {
 
@@ -13,6 +16,104 @@ public class LibrosRepository {
 
     public LibrosRepository() {
         this.db = new Database();
+    }
+
+    public Libros save(Libros libro) {
+        if (libro == null) throw new IllegalArgumentException("El libro es obligatorio");
+        guardarLibros(Collections.singletonList(libro));
+        return libro;
+    }
+
+    public List<Libros> findAll() {
+        String sql = "SELECT l.*, a.nombre AS autor_nombre FROM libros l " +
+                "LEFT JOIN autores a ON l.autor_id = a.id";
+        List<Libros> libros = new ArrayList<>();
+
+        try (Connection connection = db.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultado = statement.executeQuery()) {
+            while (resultado.next()) libros.add(mapearLibro(resultado));
+            return libros;
+        } catch (SQLException e) {
+            throw new RuntimeException("No se pudieron consultar los libros", e);
+        }
+    }
+
+    public Optional<Libros> findById(String isbn) {
+        String sql = "SELECT l.*, a.nombre AS autor_nombre FROM libros l " +
+                "LEFT JOIN autores a ON l.autor_id = a.id WHERE l.isbn = ?";
+
+        try (Connection connection = db.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, validarIsbn(isbn));
+            try (ResultSet resultado = statement.executeQuery()) {
+                return resultado.next()
+                        ? Optional.of(mapearLibro(resultado))
+                        : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("No se pudo buscar el libro con ISBN " + isbn, e);
+        }
+    }
+
+    public boolean update(Libros libro) {
+        if (libro == null) throw new IllegalArgumentException("El libro es obligatorio");
+        String isbn = validarIsbn(libro.getIsbn());
+        String comprobarLibro = "SELECT 1 FROM libros WHERE isbn = ?";
+        String actualizarLibro = "UPDATE libros SET titulo = ?, autor_id = ?, anio_publicacion = ?, " +
+                "paginas = ?, precio = ?, disponible = ?, fecha_alta = ? WHERE isbn = ?";
+
+        try (Connection connection = db.getConnection()) {
+            boolean autoCommitOriginal = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (PreparedStatement buscar = connection.prepareStatement(comprobarLibro);
+                 PreparedStatement buscarAutor = connection.prepareStatement("SELECT id FROM autores WHERE nombre = ?");
+                 PreparedStatement crearAutor = connection.prepareStatement(
+                         "INSERT INTO autores (nombre) VALUES (?)", Statement.RETURN_GENERATED_KEYS);
+                 PreparedStatement actualizar = connection.prepareStatement(actualizarLibro)) {
+                buscar.setString(1, isbn);
+                try (ResultSet resultado = buscar.executeQuery()) {
+                    if (!resultado.next()) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+
+                Integer autorId = obtenerOCrearAutor(libro.getAutor(), buscarAutor, crearAutor);
+                actualizar.setString(1, libro.getTitulo());
+                if (autorId == null) actualizar.setNull(2, Types.INTEGER);
+                else actualizar.setInt(2, autorId);
+                actualizar.setInt(3, libro.getAnioPublicacion());
+                actualizar.setInt(4, libro.getPaginas());
+                if (libro.getPrecio() == null) actualizar.setNull(5, Types.DECIMAL);
+                else actualizar.setBigDecimal(5, libro.getPrecio());
+                actualizar.setBoolean(6, libro.isDisponible());
+                if (libro.getFechaAlta() == null) actualizar.setNull(7, Types.DATE);
+                else actualizar.setDate(7, Date.valueOf(libro.getFechaAlta()));
+                actualizar.setString(8, isbn);
+                actualizar.executeUpdate();
+                connection.commit();
+                return true;
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(autoCommitOriginal);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("No se pudo actualizar el libro con ISBN " + isbn, e);
+        }
+    }
+
+    public boolean deleteById(String isbn) {
+        String sql = "DELETE FROM libros WHERE isbn = ?";
+        try (Connection connection = db.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, validarIsbn(isbn));
+            return statement.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException("No se pudo eliminar el libro con ISBN " + isbn, e);
+        }
     }
 
     public void guardarLibros(List<Libros> libros) {
@@ -60,6 +161,31 @@ public class LibrosRepository {
         } catch (SQLException e) {
             throw new RuntimeException("No se pudieron guardar los libros", e);
         }
+    }
+
+    private Libros mapearLibro(ResultSet resultado) throws SQLException {
+        String nombreAutor = resultado.getString("autor_nombre");
+        Autor autor = nombreAutor == null ? null : new Autor(nombreAutor, null, 0);
+        Date fechaAlta = resultado.getDate("fecha_alta");
+
+        return new Libros(
+                resultado.getString("isbn"),
+                resultado.getString("titulo"),
+                autor,
+                Collections.emptyList(),
+                resultado.getInt("anio_publicacion"),
+                resultado.getInt("paginas"),
+                resultado.getBigDecimal("precio"),
+                resultado.getBoolean("disponible"),
+                fechaAlta == null ? null : fechaAlta.toLocalDate(),
+                null);
+    }
+
+    private String validarIsbn(String isbn) {
+        if (isbn == null || isbn.trim().isEmpty()) {
+            throw new IllegalArgumentException("El ISBN es obligatorio");
+        }
+        return isbn.trim();
     }
 
     private void asegurarIsbnUnico(Connection connection) throws SQLException {

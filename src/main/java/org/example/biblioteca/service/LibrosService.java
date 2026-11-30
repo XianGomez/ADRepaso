@@ -4,14 +4,14 @@ import org.example.biblioteca.model.Libros;
 import org.example.biblioteca.repository.LibrosRepository;
 
 import java.util.List;
+import java.util.Objects;
 
 public class LibrosService {
 
-    private LibrosRepository librosRepository;
+    private final LibrosRepository librosRepository;
 
-    public LibrosService() {
-        this.librosRepository = new LibrosRepository();
-
+    public LibrosService(LibrosRepository librosRepository) {
+        this.librosRepository = Objects.requireNonNull(librosRepository, "El repositorio es obligatorio");
     }
 
 

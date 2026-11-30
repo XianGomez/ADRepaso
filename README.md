@@ -82,16 +82,6 @@ Las consultas SQL van en los repositorios; `BibliotecaService` las expone (y ges
 2. Haz que `Autor` se serialice sin el campo `nacionalidad` cuando sea `null` (`@JsonInclude`).
 3. Cambia el nombre del campo `anioPublicacion` a `anio_publicacion` **solo en la exportación** usando una anotación, sin tocar el modelo de lectura (pista: piensa en `@JsonProperty`, `@JsonAlias` o un DTO).
 
-## Fase 6 · Extras (opcional)
-
-- Un menú por consola para llamar a las operaciones de la Fase 4.
-- Tests con JUnit 5 usando una base de datos H2 **en memoria** (`jdbc:h2:mem:test`).
-- Un `LibroRepository` que implemente una interfaz genérica `Repository<T, K>`.
-- Paginación: `listar(int pagina, int tamanio)` con `LIMIT` / `OFFSET`.
-- Importar un segundo JSON (créalo tú) con libros nuevos sin duplicar autores.
-
----
-
 ## Pistas sobre las trampas del JSON
 
 | Dónde | Qué pasa | Qué te obliga a resolver |
@@ -111,3 +101,248 @@ Cuando termines, comprueba que:
 - [ ] Ejecutarlo dos veces seguidas no cambia esos números.
 - [ ] No hay ningún `Connection`/`Statement` sin cerrar.
 - [ ] Respetas la estructura de paquetes y las reglas de dependencias.
+
+---
+
+## Chuleta de examen: patrones reutilizables
+
+Los ejemplos usan los nombres actuales del proyecto (`Libros`, `libros`, `autores`).
+Adapta nombres de tablas y columnas al esquema que te den en el examen.
+Son fragmentos para adaptar dentro de métodos, no clases completas; asumen
+imports de `java.sql.*` y las variables indicadas en cada ejemplo.
+
+### JDBC: abrir una conexión
+
+El bloque `try (Connection ...)` va dentro del método del **repositorio** que
+realiza la consulta o escritura; las operaciones JDBC van dentro del `try`.
+En este proyecto, usa `db.getConnection()` para obtenerla:
+
+```java
+String sql = "SELECT isbn, titulo FROM libros";
+try (Connection connection = db.getConnection();
+     PreparedStatement statement = connection.prepareStatement(sql);
+     ResultSet resultado = statement.executeQuery()) {
+    while (resultado.next()) {
+        System.out.println(resultado.getString("titulo"));
+    }
+} catch (SQLException e) {
+    throw new RuntimeException("No se pudieron consultar los libros", e);
+}
+```
+
+`Database.getConnection()` abre y devuelve la conexión; no la cierres con
+`try-with-resources` dentro de ese método. El repositorio es quien la cierra
+cuando termina de usarla. No pongas este bloque en `App` ni en el servicio.
+
+No escribas el usuario ni la contraseña dentro de la URL o el código fuente.
+Para seguir el patrón de un archivo de configuración, crea `config.properties`
+en la raíz del proyecto:
+
+```properties
+db.url=jdbc:mysql://localhost:3306/biblioteca
+db.user=root
+db.password=tu_contraseña
+```
+
+En `Database`, carga el archivo con `Properties` y pásale los valores a JDBC:
+
+```java
+private Properties cargarConfiguracion() {
+    Properties propiedades = new Properties();
+    try (InputStream input = new FileInputStream("config.properties")) {
+        propiedades.load(input);
+    } catch (IOException e) {
+        throw new IllegalStateException("No se pudo leer config.properties", e);
+    }
+    return propiedades;
+}
+
+private String propiedadObligatoria(Properties propiedades, String nombre) {
+    String valor = propiedades.getProperty(nombre);
+    if (valor == null || valor.trim().isEmpty()) {
+        throw new IllegalStateException("Falta configurar la propiedad " + nombre);
+    }
+    return valor;
+}
+
+public Connection getConnection() {
+    Properties propiedades = cargarConfiguracion();
+    String url = propiedadObligatoria(propiedades, "db.url");
+    String usuario = propiedadObligatoria(propiedades, "db.user");
+    String contrasena = propiedadObligatoria(propiedades, "db.password");
+
+    try {
+        return DriverManager.getConnection(url, usuario, contrasena);
+    } catch (SQLException e) {
+        throw new RuntimeException("No se pudo conectar con la base de datos", e);
+    }
+}
+```
+
+Importa `java.io.*`, `java.sql.*` y `java.util.Properties`. Añade
+`config.properties` a `.gitignore`: un archivo config también expone la
+contraseña si lo subes al repositorio. Puedes compartir un archivo de ejemplo
+sin contraseña real; para producción, usa un gestor de secretos.
+
+### JDBC: consulta segura con `PreparedStatement`
+
+Usa `?` para los valores recibidos; no los pegues al SQL con `+`.
+
+```java
+String sql = "SELECT isbn, titulo FROM libros WHERE isbn = ?";
+
+try (Connection connection = db.getConnection();
+     PreparedStatement statement = connection.prepareStatement(sql)) {
+    statement.setString(1, isbn);
+
+    try (ResultSet resultado = statement.executeQuery()) {
+        if (resultado.next()) {
+            String titulo = resultado.getString("titulo");
+            System.out.println(titulo);
+        }
+    }
+} catch (SQLException e) {
+    throw new RuntimeException("No se pudo buscar el libro", e);
+}
+```
+
+El índice de los parámetros empieza en **1**. `executeQuery()` es para `SELECT`;
+`executeUpdate()` es para `INSERT`, `UPDATE` y `DELETE`.
+
+### JDBC: insertar y recuperar una clave generada
+
+```java
+String sql = "INSERT INTO autores (nombre) VALUES (?)";
+
+try (Connection connection = db.getConnection();
+     PreparedStatement statement = connection.prepareStatement(
+             sql, Statement.RETURN_GENERATED_KEYS)) {
+    statement.setString(1, autor.getNombre());
+    statement.executeUpdate();
+
+    try (ResultSet claves = statement.getGeneratedKeys()) {
+        if (!claves.next()) {
+            throw new SQLException("No se generó el ID del autor");
+        }
+        int idAutor = claves.getInt(1);
+    }
+} catch (SQLException e) {
+    throw new RuntimeException("No se pudo insertar el autor", e);
+}
+```
+
+### JDBC: `UPDATE` y `DELETE`
+
+`executeUpdate()` devuelve el número de filas afectadas. Para un `DELETE`,
+`> 0` indica que se borró una fila. En un `UPDATE`, un resultado `0` puede
+significar que el registro no existe o que no cambió ningún valor, según el
+controlador JDBC:
+
+```java
+String sql = "UPDATE libros SET disponible = ? WHERE isbn = ?";
+
+try (Connection connection = db.getConnection();
+     PreparedStatement statement = connection.prepareStatement(sql)) {
+    statement.setBoolean(1, false);
+    statement.setString(2, isbn);
+    boolean actualizado = statement.executeUpdate() > 0;
+} catch (SQLException e) {
+    throw new RuntimeException("No se pudo actualizar el libro", e);
+}
+```
+
+Para borrar, cambia el SQL por `DELETE FROM libros WHERE isbn = ?` y conserva
+la comprobación `executeUpdate() > 0`.
+
+### JDBC: transacción para varias operaciones
+
+Si una operación compuesta falla, revierte todos sus cambios. Los recursos se
+cierran con `try-with-resources`.
+
+```java
+try (Connection connection = db.getConnection()) {
+    boolean autoCommitOriginal = connection.getAutoCommit();
+    try {
+        connection.setAutoCommit(false);
+
+        // Ejecutar aquí todos los INSERT/UPDATE de la operación.
+
+        connection.commit();
+    } catch (SQLException e) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackError) {
+            e.addSuppressed(rollbackError);
+        }
+        throw e;
+    } finally {
+        connection.setAutoCommit(autoCommitOriginal);
+    }
+} catch (SQLException e) {
+    throw new RuntimeException("La transacción no se pudo completar", e);
+}
+```
+
+### SQL: consultas típicas
+
+```sql
+-- JOIN: libros con el nombre de su autor; conserva libros sin autor
+SELECT l.isbn, l.titulo, a.nombre AS autor_nombre
+FROM libros l
+LEFT JOIN autores a ON a.id = l.autor_id;
+
+-- Búsqueda parcial sin distinguir mayúsculas
+SELECT *
+FROM libros
+WHERE LOWER(titulo) LIKE LOWER(?);
+-- En Java: statement.setString(1, "%" + texto + "%");
+
+-- Agregación: cantidad de libros por autor
+SELECT a.nombre, COUNT(l.isbn) AS total
+FROM autores a
+LEFT JOIN libros l ON l.autor_id = a.id
+GROUP BY a.id, a.nombre
+ORDER BY total DESC;
+```
+
+### Jackson: leer JSON del classpath y convertir fechas
+
+```java
+ObjectMapper mapper = new ObjectMapper();
+mapper.registerModule(new JavaTimeModule());
+
+InputStream recurso = getClass().getResourceAsStream("/data/libros.json");
+if (recurso == null) {
+    throw new IllegalStateException("No se encontró /data/libros.json");
+}
+
+try (InputStream input = recurso) {
+    List<Libros> libros = mapper.readValue(
+            input,
+            mapper.getTypeFactory().constructCollectionType(List.class, Libros.class));
+} catch (IOException e) {
+    throw new RuntimeException("No se pudo leer el JSON", e);
+}
+```
+
+### Capas: dónde va cada responsabilidad
+
+- `App`: crea y conecta los objetos principales; coordina el flujo.
+- `Service`: aplica reglas de negocio y llama a repositorios.
+- `Repository`: contiene SQL y convierte filas (`ResultSet`) en modelos.
+- `Database`: obtiene conexiones JDBC.
+- `model`: representa los datos; no contiene consultas SQL.
+
+Ejemplo de composición en `App`:
+
+```java
+Lectura lectura = new Lectura();
+List<Libros> libros = lectura.LecturaJson();
+
+LibrosService service = new LibrosService(new LibrosRepository());
+service.librosGuardar(libros);
+```
+
+**Recordatorio:** cierra `Connection`, `PreparedStatement` y `ResultSet` con
+`try-with-resources`; captura `SQLException` para añadir contexto y conservar
+la causa; valida entradas antes de ejecutar la operación.
