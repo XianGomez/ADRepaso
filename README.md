@@ -325,6 +325,171 @@ try (InputStream input = recurso) {
 }
 ```
 
+### CSV: casos típicos
+
+Estos ejemplos usan solo Java estándar. `split` sirve si los valores no
+contienen el propio separador entre comillas.
+Los fragmentos CSV se colocan dentro de `LecturaCsv()`: `reader` es el
+`BufferedReader` y `linea` es la fila que se está leyendo.
+
+#### Caso 1: el CSV usa `;` en vez de `,`
+
+```java
+String[] campos = linea.split(";", -1);
+```
+
+El `-1` conserva campos vacíos al final de la fila. Por ejemplo,
+`ABC;Ficciones;` produce tres campos y el precio queda vacío.
+Este ejemplo supone que los campos no contienen `;` dentro de comillas.
+
+#### Caso 2: falta una columna o cambia el orden
+
+Usa la primera fila como cabecera y busca cada dato por su nombre, no por una
+posición fija. Así detectas columnas obligatorias ausentes y toleras que falte
+una columna opcional:
+
+```java
+String lineaCabecera = reader.readLine();
+if (lineaCabecera == null) {
+    throw new IllegalArgumentException("El CSV está vacío");
+}
+String[] cabeceras = lineaCabecera.split(";", -1);
+
+int indiceIsbn = indiceColumna(cabeceras, "isbn");
+if (indiceIsbn == -1) {
+    throw new IllegalArgumentException("Falta la columna obligatoria: isbn");
+}
+
+String[] campos = linea.split(";", -1);
+if (indiceIsbn >= campos.length || campos[indiceIsbn].trim().isEmpty()) {
+    throw new IllegalArgumentException("La fila no contiene un ISBN");
+}
+String isbn = campos[indiceIsbn].trim();
+
+int indicePrecio = indiceColumna(cabeceras, "precio");
+String textoPrecio = indicePrecio == -1 || indicePrecio >= campos.length
+        ? ""
+        : campos[indicePrecio].trim();
+BigDecimal precio = textoPrecio.isEmpty() || textoPrecio.equalsIgnoreCase("null")
+        ? null
+        : new BigDecimal(textoPrecio.replace(',', '.'));
+```
+
+El método auxiliar busca una cabecera sin distinguir mayúsculas y espacios:
+
+```java
+private int indiceColumna(String[] cabeceras, String nombre) {
+    for (int i = 0; i < cabeceras.length; i++) {
+        if (cabeceras[i].trim().equalsIgnoreCase(nombre)) {
+            return i;
+        }
+    }
+    return -1; // No existe esa columna.
+}
+```
+
+Si `precio` no aparece en la cabecera o está vacío en una fila, se guarda como
+`null`. Si falta `isbn`, que es obligatorio, el programa informa del problema
+en vez de leer la columna equivocada.
+
+#### Caso 3: valores vacíos, fechas o decimales distintos
+
+Con `split(..., -1)`, un campo vacío se conserva como `""`; compruébalo antes de
+convertirlo. Para una coma decimal (`12,50`), reemplázala por punto. Para una
+fecha `dd/MM/yyyy`, usa un `DateTimeFormatter`:
+
+```java
+String fechaTexto = campos[indiceFecha].trim();
+LocalDate fecha = fechaTexto.isEmpty()
+        ? null
+        : LocalDate.parse(fechaTexto, DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+```
+
+### JSON: casos típicos
+
+#### Caso 1: aparece una propiedad que el modelo no conoce
+
+Si puede ignorarse, anota la clase:
+
+```java
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class Libros {
+    // Campos del modelo
+}
+```
+
+O configura el mapper una vez:
+
+```java
+mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+```
+
+#### Caso 2: cambia el nombre de una propiedad
+
+Si el JSON puede traer `anioPublicacion`, `anio_publicacion` o `year`, acepta
+los nombres alternativos con `@JsonAlias`:
+
+```java
+@JsonAlias({"anio_publicacion", "year"})
+private int anioPublicacion;
+```
+
+#### Caso 3: una propiedad puede faltar o ser `null`
+
+Usa tipos envoltorio si necesitas distinguir “sin dato” de `0` o `false`:
+
+```java
+private Integer paginas;
+private Boolean disponible;
+```
+
+Antes de recorrer una lista que puede ser nula, usa una lista vacía:
+
+```java
+List<String> generos = libro.getGeneros() == null
+        ? Collections.emptyList()
+        : libro.getGeneros();
+```
+
+#### Caso 4: cambia el formato de una fecha
+
+Registra `JavaTimeModule`. Para fechas con formato `31/12/2025`, indica el
+patrón en el campo:
+
+```java
+@JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd/MM/yyyy")
+private LocalDate fechaAlta;
+```
+
+#### Caso 5: cambia la estructura de la raíz
+
+Para un array (`[{...}, {...}]`), deserializa una `List<Libros>`. Si ahora el
+JSON envuelve esa lista (`{"libros": [{...}]}`), usa una clase contenedora:
+
+```java
+public class ColeccionLibrosJson {
+    private List<Libros> libros;
+
+    public List<Libros> getLibros() {
+        return libros;
+    }
+
+    public void setLibros(List<Libros> libros) {
+        this.libros = libros;
+    }
+}
+```
+
+```java
+ColeccionLibrosJson coleccion =
+        mapper.readValue(input, ColeccionLibrosJson.class);
+List<Libros> libros = coleccion.getLibros();
+```
+
+Imports habituales: `com.fasterxml.jackson.annotation.*`,
+`com.fasterxml.jackson.databind.*`, `java.math.BigDecimal`, `java.time.*`,
+`java.util.*`.
+
 ### Capas: dónde va cada responsabilidad
 
 - `App`: crea y conecta los objetos principales; coordina el flujo.
